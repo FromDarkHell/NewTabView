@@ -1,4 +1,5 @@
 import { redis } from "@/lib/redis";
+import { nameToEmoji } from "gemoji";
 import { prisma } from "@/lib/prisma";
 import { isHttpUrl } from "@/lib/url";
 
@@ -80,6 +81,21 @@ type NtfyStreamEvent = {
 };
 
 type NtfyEndpoint = { serverUrl: string; topic: string; token: string | null };
+
+// ntfy shows tags that are emoji shortcodes as the emoji itself and lists the rest as text
+// (https://docs.ntfy.sh/publish/#tags-emojis). Its shortcodes come from GitHub's gemoji set, as do these.
+export function splitTags(tags: string[]): { emojis: string[]; textTags: string[] } {
+  const emojis: string[] = [];
+  const textTags: string[] = [];
+
+  for (const tag of tags) {
+    const emoji = Object.hasOwn(nameToEmoji, tag) ? nameToEmoji[tag] : undefined;
+    if (emoji) emojis.push(emoji);
+    else textTags.push(tag);
+  }
+
+  return { emojis, textTags };
+}
 
 export function isValidTopic(topic: string): boolean {
   return TOPIC_PATTERN.test(topic);

@@ -15,8 +15,9 @@
     "@prisma/client": "^7.9.1",
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.9",
+    "gemoji": "^8.1.0",
     "ioredis": "^6.0.0",
-    "next": "16.2.12",
+    "next": "16.4.6",
     "next-themes": "^0.4.6",
     "pg": "^8.22.0",
     "prisma": "^7.9.1",
@@ -31,7 +32,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.12",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

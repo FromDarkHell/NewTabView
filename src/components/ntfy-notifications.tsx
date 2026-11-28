@@ -4,6 +4,7 @@ import {
   NTFY_PRIORITY_LABELS,
   NtfyPriority,
   getFeed,
+  splitTags,
   type NtfyMessage,
 } from "@/lib/ntfy";
 import { COLOR_TOKEN, labelBackground, labelTextColor } from "@/lib/trello-colors";
@@ -52,7 +53,13 @@ function formatAge(unixSeconds: number): string {
 
 function NtfyMessageCard({ message, bShowTopic }: { message: NtfyMessage; bShowTopic: boolean }) {
   const priorityStyle = PRIORITY_STYLES[message.priority];
-  const bHasFooter = bShowTopic || priorityStyle || message.tags.length > 0 || message.attachmentName;
+  const { emojis, textTags } = splitTags(message.tags);
+  const bHasFooter = bShowTopic || priorityStyle || textTags.length > 0 || message.attachmentName;
+
+  // Matches the ntfy apps: emojis lead the title, or the message body when there is no title.
+  const emojiPrefix = emojis.length > 0 ? `${emojis.join(" ")} ` : "";
+  const heading = message.title ? `${emojiPrefix}${message.title}` : message.topic;
+  const body = message.title ? message.message : `${emojiPrefix}${message.message}`.trim();
 
   function simpleHash(str: string) {
     let hash = 5381;
@@ -68,12 +75,12 @@ function NtfyMessageCard({ message, bShowTopic }: { message: NtfyMessage; bShowT
     <>
       {/* Right padding leaves room for the clear button, which sits outside the (possibly linked) card. */}
       <div className="flex items-baseline justify-between gap-2 pr-6">
-        <p className="min-w-0 truncate text-sm font-medium">{message.title ?? message.topic}</p>
+        <p className="min-w-0 truncate text-sm font-medium">{heading}</p>
         <span className="shrink-0 text-xs text-muted">{formatAge(message.time)}</span>
       </div>
 
-      {message.message && (
-        <p className="mt-1 line-clamp-4 whitespace-pre-line wrap-break-word text-sm">{message.message}</p>
+      {body && (
+        <p className="mt-1 line-clamp-4 whitespace-pre-line wrap-break-word text-sm">{body}</p>
       )}
 
       {bHasFooter && (
@@ -91,7 +98,7 @@ function NtfyMessageCard({ message, bShowTopic }: { message: NtfyMessage; bShowT
               {message.topic}
             </span>
           )}
-          {message.tags.map((tag) => (
+          {textTags.map((tag) => (
             <span key={tag} className="text-xs text-muted">
               #{tag}
             </span>
