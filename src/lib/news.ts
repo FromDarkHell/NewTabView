@@ -11,7 +11,12 @@ export type NewsArticle = {
 };
 
 const CACHE_KEY = "news:top";
-const CACHE_TTL_SECONDS = 60 * 60;
+const REFRESH_KEY = "news:refresh";
+// Free tier limits (https://www.thenewsapi.com/pricing)
+const DAILY_REQUEST_LIMIT = 25;
+const ARTICLES_PER_REQUEST = 3;
+const REFRESH_INTERVAL_SECONDS = Math.ceil((24 * 60 * 60) / DAILY_REQUEST_LIMIT);
+const MAX_ARTICLES = 9;
 const NEWS_API_URL = "https://api.thenewsapi.com/v1/news/top";
 
 type TheNewsApiArticle = {
@@ -40,10 +45,12 @@ function toArticle(raw: TheNewsApiArticle): NewsArticle {
   };
 }
 
-const ARTICLES_PER_PAGE = 3;
-const PAGE_COUNT = 3;
+async function fetchFromUpstream(): Promise<NewsArticle[]> {
+  const apiKey = process.env.NEWS_API_KEY;
+  if (!apiKey) {
+    throw new Error("NEWS_API_KEY is not set");
+  }
 
-async function fetchPage(apiKey: string, page: number): Promise<NewsArticle[]> {
   const url = new URL(NEWS_API_URL);
   url.searchParams.set("api_token", apiKey);
   url.searchParams.set("language", "en");
@@ -51,8 +58,7 @@ async function fetchPage(apiKey: string, page: number): Promise<NewsArticle[]> {
 
   url.searchParams.set("exclude_categories", "sports");
 
-  url.searchParams.set("limit", String(ARTICLES_PER_PAGE));
-  url.searchParams.set("page", String(page));
+  url.searchParams.set("limit", String(ARTICLES_PER_REQUEST));
 
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) {
@@ -63,34 +69,43 @@ async function fetchPage(apiKey: string, page: number): Promise<NewsArticle[]> {
   return body.data.map(toArticle);
 }
 
-async function fetchFromUpstream(): Promise<NewsArticle[]> {
-  const apiKey = process.env.NEWS_API_KEY;
-  if (!apiKey) {
-    throw new Error("NEWS_API_KEY is not set");
-  }
-
-  const pages = await Promise.all(
-    Array.from({ length: PAGE_COUNT }, (_, i) => fetchPage(apiKey, i + 1)),
-  );
-
-  return pages.flat();
+function mergeArticles(
+  latest: NewsArticle[],
+  previous: NewsArticle[],
+): NewsArticle[] {
+  const latestIds = new Set(latest.map((article) => article.uuid));
+  return [
+    ...latest,
+    ...previous.filter((article) => !latestIds.has(article.uuid)),
+  ].slice(0, MAX_ARTICLES);
 }
 
+// Redis errors are left to propagate: fetching without a cache would spend the daily quota within a few page loads.
 export async function getTopNews(): Promise<NewsArticle[]> {
-  try {
-    const cached = await redis.get(CACHE_KEY);
-    if (cached) {
-      return JSON.parse(cached) as NewsArticle[];
-    }
-  } catch {
-    console.warn(
-      "Failed to read from Redis cache; falling back to upstream fetch.",
-    );
+  const cached = await redis.get(CACHE_KEY);
+  const previousArticles = cached ? (JSON.parse(cached) as NewsArticle[]) : [];
+
+  // Only one page load can claim each refresh, and a failed refresh isn't retried until the next interval.
+  const claimedRefresh = await redis.set(
+    REFRESH_KEY,
+    "1",
+    "EX",
+    REFRESH_INTERVAL_SECONDS,
+    "NX",
+  );
+  if (!claimedRefresh) {
+    return previousArticles;
   }
 
-  const articles = await fetchFromUpstream();
-
-  await redis.set(CACHE_KEY, JSON.stringify(articles), "EX", CACHE_TTL_SECONDS);
-
-  return articles;
+  try {
+    const articles = mergeArticles(await fetchFromUpstream(), previousArticles);
+    await redis.set(CACHE_KEY, JSON.stringify(articles));
+    return articles;
+  } catch (error) {
+    if (previousArticles.length === 0) {
+      throw error;
+    }
+    console.warn("Failed to refresh news; showing stale articles.", error);
+    return previousArticles;
+  }
 }

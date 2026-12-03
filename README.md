@@ -35,7 +35,7 @@ npm run dev
 | Variable                     | Required for       | Notes                                            |
 |------------------------------|--------------------|--------------------------------------------------|
 | `DATABASE_URL`               | Accounts, Trello   | Postgres connection string                       |
-| `REDIS_URL`                  | Caching            | Redis connection string                          |
+| `REDIS_URL`                  | Caching, News feed | Redis connection string                          |
 | `NEWS_API_KEY`               | News feed          | [thenewsapi.com](https://thenewsapi.com) API key |
 | `NEXT_PUBLIC_TRELLO_API_KEY` | Trello integration | Trello app key                                   |
 
